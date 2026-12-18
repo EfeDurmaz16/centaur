@@ -1,0 +1,18 @@
+Revoked before reassignment: both proxies denied
+E2B create 712 ms
+E2B identity and isolation 528 ms
+E2B upload 22218 ms
+E2B guest 3600 ms
+E2B readback 226 ms
+E2B host checks 23 ms
+E2B delete through 404 724 ms
+E2B deleted, GET 404
+Daytona create 11827 ms
+Daytona identity and isolation 449 ms
+Daytona upload 3116 ms
+Daytona guest 3586 ms
+Daytona readback 131 ms
+Daytona host checks 143 ms
+Daytona delete through 404 3227 ms
+Daytona deleted, GET 404
+{"mode":"cloud","thread":"slack:demo:100.001","session":"centaur-slack-demo-100.001","attempts":["superseded","succeeded"],"grants":"allowed, denied, stale denied, revoked denied","uploads":1,"patch":"passed","hostRestoreMs":1293,"throughTurnBMs":21911}

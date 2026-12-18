@@ -1,8 +1,28 @@
 # Resume one Centaur Pi session after sandbox deletion
 
-Pi fixes addition, then loses its workspace. A second Pi process fixes doubling using the same session. The host checks that the second request contains a random marker from the first assistant response, the original file edit survives, and the old proxy cannot upload again.
+**One live E2B to Daytona handoff passed on December 18, 2026.** Pi fixed addition on E2B. After E2B confirmed deletion with HTTP 404, a new Pi process on Daytona finished the second edit in the same Centaur thread and Pi session. The combined patch passed in a clean Git checkout. Both providers returned 404 after cleanup.
 
-**Verified locally only.** Two disposable Linux containers passed. E2B to Daytona has not been run. The cloud adapter is experimental.
+The two sandboxes ran Centaur's real Pi harness. A deterministic model fixture supplied the tool calls. The host checked Centaur's current upload permissions against PostgreSQL, rejected the old proxy and recorded a single simulated upload. No live Slack or inference calls were made.
+
+[Run output](cloud-run.txt) · [Test driver](demo.mjs) · [Permission checks](../../crates/centaur-iron-control/examples/pi_handoff_policy.rs) · [Scope and limits](#what-the-checks-cover)
+
+## Where the 21.91 seconds went
+
+The clock starts when the host requests E2B deletion and stops after receiving the second completed turn. One observation, with a cold destination.
+
+| Stage | Elapsed |
+| --- | ---: |
+| E2B deletion and authenticated 404 | 724 ms |
+| Reassignment and verified host restore after deletion | 569 ms |
+| Daytona provisioning | 11,827 ms |
+| Identity and isolation checks | 449 ms |
+| Upload of Linux runtime, harness and inputs | 3,116 ms |
+| Guest extraction, startup and Pi turn | 3,586 ms |
+| Result download | 131 ms |
+| Other host work, including packaging, by subtraction | 1,509 ms |
+| **Total** | **21,911 ms** |
+
+Host staging was ready at 1,293 ms. This excludes provisioning the next guest. The initial E2B upload (22,218 ms) occurred before the handoff. Patch replay and final Daytona deletion (3,227 ms for deletion) occurred afterward.
 
 ## Reproduce locally
 
@@ -46,6 +66,7 @@ Build a clean guest bundle from the host lockfile. Never package your own Pi hom
 
 ```sh
 (
+  set -eu
   cd "$deps"
   mkdir runtime
   cp package.json package-lock.json runtime/
@@ -88,15 +109,14 @@ This is a handoff between completed turns. It does not exercise production Slack
 
 ## Local evidence
 
-On 2026-12-18 the code patch applied cleanly to Centaur 5672b142. Both modes passed once in this clean replay with Node 24.19.0, PostgreSQL 16.14 and Fabric 0.3.0. The Docker run used an existing local glibc image on Apple Silicon. The two provider checks below used mocked HTTP responses.
+On 2026-12-18 the code patch applied cleanly to Centaur 5672b142. Both modes passed once in this clean replay with Node 24.19.0, PostgreSQL 16.14 and Fabric 0.3.0. The Docker run used an existing local glibc image on Apple Silicon. The unit tests use mocked HTTP responses for provider errors. The separate cloud run above used real provider APIs.
 
 ```text
 Node tests 7 passed (4 checkpoint, 3 cloud safety)
 Revoked before reassignment: both proxies denied
-local   hostRestoreMs=541 throughTurnBMs=794
-docker  hostRestoreMs=525 throughTurnBMs=5416
+local   hostRestoreMs=424 throughTurnBMs=653
+docker  hostRestoreMs=582 throughTurnBMs=5690
 Both    attempts=[superseded,succeeded] uploads=1 patch=passed
-Live provider runs 0
 ```
 
 Both clocks start immediately before removing A. The first stops at verified host staging, before provisioning B. The second includes provisioning, copying the runtime, Pi startup and completing the second turn. Neither includes the final Git replay or cleanup. Single observations do not estimate tail latency.
