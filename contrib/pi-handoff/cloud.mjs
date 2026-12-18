@@ -81,7 +81,14 @@ export async function open(phase, execute) {
   const sdk = createRequire(join(process.env.CAPSULE_PI_DIR, "package.json"));
   let box,
     id,
-    checked = false;
+    stage = "create";
+  let tick = performance.now();
+  function advance(next) {
+    const now = performance.now();
+    console.log(name, stage, Math.round(now - tick), "ms");
+    stage = next;
+    tick = now;
+  }
   try {
     if (e2b) {
       const { Sandbox } = await import(pathToFileURL(sdk.resolve("e2b")));
@@ -135,6 +142,7 @@ export async function open(phase, execute) {
         " before retrying.",
     );
   }
+  advance("identity and isolation");
   return {
     async run(input) {
       try {
@@ -150,10 +158,14 @@ export async function open(phase, execute) {
               info.cpuCount <= 2 &&
               info.memoryMB <= 2048,
           );
-          checked = true;
+          advance("upload");
           await box.files.write(inputFile, input, { requestTimeoutMs: 60000 });
+          advance("guest");
           await box.commands.run(execute, { timeoutMs: 45000 });
-          return await box.files.read(outputFile);
+          advance("readback");
+          const result = await box.files.read(outputFile);
+          advance("host checks");
+          return result;
         }
         assert.ok(
           box.labels.owner === owner &&
@@ -170,8 +182,9 @@ export async function open(phase, execute) {
             box.autoDeleteInterval === 0 &&
             Date.parse(box.autoDestroyAt) - Date.parse(box.createdAt) <= 301000,
         );
-        checked = true;
+        advance("upload");
         await box.fs.uploadFile(input, inputFile, 60);
+        advance("guest");
         const status = await box.process.executeCommand(
           execute,
           "/tmp",
@@ -179,21 +192,29 @@ export async function open(phase, execute) {
           45,
         );
         assert.equal(status.exitCode, 0);
-        return (await box.fs.downloadFile(outputFile)).toString("utf8");
-      } catch {
+        advance("readback");
+        const result = (await box.fs.downloadFile(outputFile)).toString("utf8");
+        advance("host checks");
+        return result;
+      } catch (error) {
+        const status =
+          error?.status ?? error?.response?.status ?? error?.exitCode;
         throw Error(
           name +
             " " +
-            (checked ? "execution" : "identity or isolation check") +
-            " failed",
+            stage +
+            " failed" +
+            (Number.isInteger(status) ? " (" + status + ")" : ""),
         );
       }
     },
     async remove() {
       try {
+        advance("delete through 404");
         if (e2b) await box.kill();
         else await box.delete(30, true);
         await verify(e2b, id, key, true);
+        advance("removed");
         console.log(name + " deleted, GET 404");
       } catch {
         throw Error(name + " cleanup unconfirmed. Check owner " + owner);
